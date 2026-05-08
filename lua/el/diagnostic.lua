@@ -5,7 +5,7 @@
 
 local severity = vim.diagnostic.severity
 
-local subscribe = require "el.subscribe"
+local subscribe = require("el.subscribe")
 
 local diagnostic = {}
 

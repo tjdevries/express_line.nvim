@@ -1,34 +1,32 @@
-local Job = require "plenary.job"
-
 local modes = require("el.data").modes
 local mode_highlights = require("el.data").mode_highlights
-local sections = require "el.sections"
+local sections = require("el.sections")
 
 local extensions = {}
 
-local git_insertions = vim.regex [[\(\d\+\)\( insertions\)\@=]]
-local git_changed = vim.regex [[\(\d\+\)\( file changed\)\@=]]
-local git_deletions = vim.regex [[\(\d\+\)\( deletions\)\@=]]
+local git_insertions = vim.regex([[\(\d\+\)\( insertions\)\@=]])
+local git_changed = vim.regex([[\(\d\+\)\( file changed\)\@=]])
+local git_deletions = vim.regex([[\(\d\+\)\( deletions\)\@=]])
 
 local parse_shortstat_output = function(s)
   local result = {}
 
   local insert = { git_insertions:match_str(s) }
-  if not vim.tbl_isempty(insert) then
+  if #insert > 0 then
     table.insert(result, string.format("+%s", string.sub(s, insert[1] + 1, insert[2])))
   end
 
   local changed = { git_changed:match_str(s) }
-  if not vim.tbl_isempty(changed) then
+  if #changed > 0 then
     table.insert(result, string.format("~%s", string.sub(s, changed[1] + 1, changed[2])))
   end
 
   local delete = { git_deletions:match_str(s) }
-  if not vim.tbl_isempty(delete) then
+  if #delete > 0 then
     table.insert(result, string.format("-%s", string.sub(s, delete[1] + 1, delete[2])))
   end
 
-  if vim.tbl_isempty(result) then
+  if #result == 0 then
     return nil
   end
 
@@ -36,10 +34,7 @@ local parse_shortstat_output = function(s)
 end
 
 extensions.git_changes = function(_, buffer)
-  if
-    vim.api.nvim_buf_get_option(buffer.bufnr, "bufhidden") ~= ""
-    or vim.api.nvim_buf_get_option(buffer.bufnr, "buftype") == "nofile"
-  then
+  if vim.bo[buffer.bufnr].bufhidden ~= "" or vim.bo[buffer.bufnr].buftype == "nofile" then
     return
   end
 
@@ -47,34 +42,25 @@ extensions.git_changes = function(_, buffer)
     return
   end
 
-  local j = Job:new {
-    command = "git",
-    args = { "diff", "--shortstat", buffer.name },
-    cwd = vim.fn.fnamemodify(buffer.name, ":h"),
-  }
+  local obj = vim
+    .system({ "git", "diff", "--shortstat", buffer.name }, { cwd = vim.fn.fnamemodify(buffer.name, ":h"), text = true })
+    :wait()
 
-  local ok, result = pcall(function()
-    return parse_shortstat_output(vim.trim(j:sync()[1]))
-  end)
-
-  if ok then
-    return result
+  if obj.code == 0 and obj.stdout and #obj.stdout > 0 then
+    local ok, result = pcall(parse_shortstat_output, vim.trim(obj.stdout))
+    if ok then
+      return result
+    end
   end
 end
 
 extensions.git_branch = function(_, buffer)
-  local j = Job:new {
-    command = "git",
-    args = { "branch", "--show-current" },
-    cwd = vim.fn.fnamemodify(buffer.name, ":h"),
-  }
+  local obj = vim
+    .system({ "git", "branch", "--show-current" }, { cwd = vim.fn.fnamemodify(buffer.name, ":h"), text = true })
+    :wait()
 
-  local ok, result = pcall(function()
-    return vim.trim(j:sync()[1])
-  end)
-
-  if ok then
-    return result
+  if obj.code == 0 and obj.stdout and #obj.stdout > 0 then
+    return vim.trim(obj.stdout)
   end
 end
 
@@ -125,7 +111,7 @@ end
 
 extensions.git_icon = function(_, buffer)
   local ok, icon = pcall(function()
-    return require("nvim-web-devicons").get_icon ".gitattributes"
+    return require("nvim-web-devicons").get_icon(".gitattributes")
   end)
   return ok and icon or ""
 end

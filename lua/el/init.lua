@@ -1,12 +1,10 @@
-local builtin = require "el.builtin"
-local extensions = require "el.extensions"
-local log = require "el.log"
-local meta = require "el.meta"
-local processor = require "el.processor"
-local sections = require "el.sections"
-local subscribe = require "el.subscribe"
-
-local lsp_statusline = require "el.plugins.lsp_status"
+local builtin = require("el.builtin")
+local extensions = require("el.extensions")
+local log = require("el.log")
+local meta = require("el.meta")
+local processor = require("el.processor")
+local sections = require("el.sections")
+local subscribe = require("el.subscribe")
 
 ---@class el.Item
 --- Is a function that takes (window, buffer) -> string
@@ -58,7 +56,7 @@ local get_new_windows_table = function()
           log.debug("Generating statusline for:", win_id, bufnr)
 
           if not el.statusline_generator then
-            log.debug "No statusline_generator for now"
+            log.debug("No statusline_generator for now")
             return function()
               return ""
             end
@@ -67,7 +65,7 @@ local get_new_windows_table = function()
           -- Gather up functions to use when evaluating statusline
           local window = meta.Window:new(win_id)
           local buffer = meta.Buffer:new(bufnr)
-          local items = vim.tbl_flatten(el.statusline_generator(window, buffer))
+          local items = vim.iter(el.statusline_generator(window, buffer)):flatten():totable()
 
           local p = processor.new(items, window, buffer)
 
@@ -112,13 +110,17 @@ local default_statusline_generator = function(--[[ win_id ]])
     extensions.mode,
     sections.split,
     builtin.file,
-    sections.collapse_builtin {
+    sections.collapse_builtin({
       " ",
       builtin.modified_flag,
-    },
+    }),
     sections.split,
-    lsp_statusline.segment,
-    lsp_statusline.current_function,
+    function(window, buffer)
+      return require("el.plugins.lsp_status").segment(window, buffer)
+    end,
+    function(window, buffer)
+      return require("el.plugins.lsp_status").current_function(window, buffer)
+    end,
     subscribe.buf_autocmd("el_git_status", "BufWritePost", function(window, buffer)
       return extensions.git_changes(window, buffer)
     end),
@@ -127,12 +129,12 @@ local default_statusline_generator = function(--[[ win_id ]])
     " : ",
     builtin.column,
     "]",
-    sections.collapse_builtin {
+    sections.collapse_builtin({
       "[",
       builtin.help_list,
       builtin.readonly_list,
       "]",
-    },
+    }),
     builtin.filetype,
   }
 end
@@ -153,7 +155,7 @@ el.setup = function(opts)
   opts = opts or {}
 
   local generator = opts.generator or default_statusline_generator
-  vim.validate { generator = { generator, "f" } }
+  vim.validate("generator", generator, "function")
 
   -- TODO: In the future, probably want some easier ways to give users to regenerate their statusline based on some
   -- events. For now, they can write their own autocmds or just call `require('el').regenerate(win_id, bufnr)`
@@ -162,19 +164,27 @@ el.setup = function(opts)
   el.statusline_generator = generator
   el.reset_windows()
 
-  -- Setup autocmds to make sure
-  vim.cmd [=[
-    augroup ExpressLineAutoSetup
-      au!
-      autocmd BufWinEnter,WinEnter * :lua vim.wo.statusline = string.format([[%%!luaeval('require("el").run(%s)')]], vim.api.nvim_get_current_win())
-  ]=]
+  local group = vim.api.nvim_create_augroup("ExpressLineAutoSetup", { clear = true })
+
+  vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
+    group = group,
+    pattern = "*",
+    callback = function()
+      vim.wo.statusline = string.format([[%%!luaeval('require("el").run(%s)')]], vim.api.nvim_get_current_win())
+    end,
+  })
 
   for _, event in ipairs(regenerate_autocmds) do
-    vim.cmd(string.format([=[  autocmd %s * :lua require('el').regenerate(vim.api.nvim_get_current_win())]=], event))
+    vim.api.nvim_create_autocmd(event, {
+      group = group,
+      pattern = "*",
+      callback = function()
+        require("el").regenerate(vim.api.nvim_get_current_win())
+      end,
+    })
   end
 
-  vim.cmd [[augroup END]]
-  vim.cmd [[doautocmd BufWinEnter]]
+  vim.api.nvim_exec_autocmds("BufWinEnter", {})
 end
 
 return el

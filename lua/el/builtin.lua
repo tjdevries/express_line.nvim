@@ -214,7 +214,7 @@ builtin.make_responsive_file = function(shortened_transition, tail_transition, r
 end
 
 builtin.responsive_file = function(...)
-  vim.notify "[el] el.builtin.responsive_file is deprecated. Use builtin.make_responsive_file"
+  vim.notify("[el] el.builtin.responsive_file is deprecated. Use builtin.make_responsive_file")
   return builtin.make_responsive_file(...)
 end
 

@@ -1,30 +1,32 @@
-return require('plenary.log').new {
-  -- Name of the plugin. Prepended to log messages
-  plugin = 'el',
+local log = {}
 
-  -- Should print the output to neovim while running
-  use_console = false,
-
-  -- Should highlighting be used in console (using echohl)
-  highlights = false,
-
-  -- Should write to a file
-  use_file = true,
-
-  -- Any messages above this level will be logged.
-  -- Log more stuff for TJ, everyone else can just get warnings :)
-  level = (vim.loop.os_getenv("USER") == 'tj' and 'debug') or 'warn',
-
-  -- Level configuration
-  modes = {
-    { name = "trace", hl = "Comment", },
-    { name = "debug", hl = "Comment", },
-    { name = "info",  hl = "None", },
-    { name = "warn",  hl = "WarningMsg", },
-    { name = "error", hl = "ErrorMsg", },
-    { name = "fatal", hl = "ErrorMsg", },
-  },
-
-  -- Can limit the number of decimals displayed for floats
-  float_precision = 0.01,
+local levels = {
+  trace = vim.log.levels.TRACE,
+  debug = vim.log.levels.DEBUG,
+  info = vim.log.levels.INFO,
+  warn = vim.log.levels.WARN,
+  error = vim.log.levels.ERROR,
 }
+
+local current_level = vim.log.levels.WARN
+
+for name, level in pairs(levels) do
+  log[name] = function(...)
+    if level >= current_level then
+      local args = { ... }
+      local parts = {}
+      for _, v in ipairs(args) do
+        table.insert(parts, type(v) == "string" and v or vim.inspect(v))
+      end
+      vim.notify(string.format("[el] %s", table.concat(parts, " ")), level)
+    end
+  end
+end
+
+--- Set the log level
+---@param level string: One of "trace", "debug", "info", "warn", "error"
+function log.set_level(level)
+  current_level = levels[level] or vim.log.levels.WARN
+end
+
+return log
