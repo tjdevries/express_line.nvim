@@ -81,7 +81,7 @@ sections.highlight = function(higroup, contents)
       return function(window, buffer)
         local highlights = {}
         for _, v in ipairs(resolved) do
-          table.insert(highlights, v(higroup, window, buffer))
+          table.insert(highlights, v(window, buffer, higroup))
         end
 
         return table.concat(highlights, '')
